@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SESS · Emotional Analytics</title>
+<style>
+/* ═══════════════════════════════════════════════════
+   FONTS
+═══════════════════════════════════════════════════ */
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@300;400;500&display=swap');
+
+/* ═══════════════════════════════════════════════════
+   DESIGN TOKENS
+═══════════════════════════════════════════════════ */
+:root {
+  --accent:      #2dd4bf;
+  --accent-dim:  rgba(45,212,191,0.12);
+  --accent-glow: rgba(45,212,191,0.32);
+  --accent-ring: rgba(45,212,191,0.52);
+
+  --bg:       #070b10;
+  --surf:     rgba(13,19,28,0.78);
+  --surf-hov: rgba(18,26,38,0.90);
+  --border:   rgba(255,255,255,0.065);
+  --border-hi:rgba(255,255,255,0.115);
+
+  --t1: #edf2f8;
+  --t2: rgba(237,242,248,0.52);
+  --t3: rgba(237,242,248,0.27);
+
+  --red:    #f43f5e;
+  --teal:   #2dd4bf;
+
+  --fh: 'Outfit', system-ui, sans-serif;
+  --fm: 'JetBrains Mono', ui-monospace, monospace;
+  --spring: cubic-bezier(0.22,1,0.36,1);
+  --ease:   cubic-bezier(0.4,0,0.2,1);
+
+  /* ring circumference: r=68 → 2π×68 ≈ 427.26 */
+  --ring-c: 427.26;
+}
+
+/* ═══════════════════════════════════════════════════
+   RESET
+═══════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{height:100%;-webkit-text-size-adjust:100%}
+body{
+  min-height:100%;
+  font-family:var(--fh);
+  background:var(--bg);
+  color:var(--t1);
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ═══════════════════════════════════════════════════
+   BACKGROUND SCENE
+═══════════════════════════════════════════════════ */
+#scene{
+  position:fixed;inset:0;z-index:0;
+  background:var(--bg);overflow:hidden;
+}
+.orb{
+  position:absolute;border-radius:50%;
+  filter:blur(90px);pointer-events:none;
+  will-change:transform;transition:background 1s ease;
+}
+.orb-a{
+  width:clamp(300px,60vw,700px);
+  height:clamp(300px,60vw,700px);
+  top:-25%;left:-15%;
+  background:radial-gradient(circle,var(--accent-glow) 0%,transparent 68%);
+  opacity:.55;animation:o1 20s ease-in-out infinite;
+}
+.orb-b{
+  width:clamp(200px,45vw,500px);
+  height:clamp(200px,45vw,500px);
+  bottom:-18%;right:-12%;
+  background:radial-gradient(circle,var(--accent-glow) 0%,transparent 68%);
+  opacity:.35;animation:o2 25s ease-in-out infinite;
+}
+.orb-c{
+  width:clamp(150px,25vw,280px);
+  height:clamp(150px,25vw,280px);
+  top:50%;left:60%;
+  background:radial-gradient(circle,var(--accent-glow) 0%,transparent 70%);
+  opacity:.16;animation:o3 16s ease-in-out infinite;
+}
+@keyframes o1{0%,100%{transform:translate(0,0)scale(1)}38%{transform:translate(50px,-35px)scale(1.07)}72%{transform:translate(-28px,46px)scale(.96)}}
+@keyframes o2{0%,100%{transform:translate(0,0)scale(1)}42%{transform:translate(-44px,28px)scale(1.09)}74%{transform:translate(38px,-52px)scale(.93)}}
+@keyframes o3{0%,100%{transform:translate(0,0)}50%{transform:translate(-32px,24px)}}
+#scene::after{
+  content:'';position:absolute;inset:0;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity:.025;
+}
+
+/* ═══════════════════════════════════════════════════
+   APP SHELL  – mobile first, fluid
+═══════════════════════════════════════════════════ */
+#app{
+  position:relative;z-index:1;
+  min-height:100vh;
+  display:flex;flex-direction:column;
+  gap:14px;
+  padding:16px 16px max(16px, env(safe-area-inset-bottom)) 16px;
+  padding-top:max(16px, env(safe-area-inset-top));
+  padding-left:max(16px, env(safe-area-inset-left));
+  padding-right:max(16px, env(safe-area-inset-right));
+  max-width:1320px;
+  margin:0 auto;
+  width:100%;
+}
+
+/* ═══════════════════════════════════════════════════
+   HEADER
+═══════════════════════════════════════════════════ */
+.hdr{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:nowrap;
+}
+
+.brand{display:flex;align-items:center;gap:10px;min-width:0;}
+
+.brand-mark{
+  width:34px;height:34px;flex-shrink:0;
+  border-radius:10px;
+  background:var(--accent);
+  display:grid;place-items:center;
+  box-shadow:0 0 20px var(--accent-glow);
+  transition:background .6s ease,box-shadow .6s ease;
+}
+.brand-mark svg{width:15px;height:15px;fill:rgba(0,0,0,.85);}
+
+.brand-text{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.brand-name{
+  font-size:clamp(11px,2.5vw,13.5px);
+  font-weight:700;letter-spacing:.01em;line-height:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.brand-sub{
+  font-family:var(--fm);font-size:8px;
+  letter-spacing:.1em;text-transform:uppercase;
+  color:var(--t3);white-space:nowrap;
+}
+
+/* Hide subtitle text on very small screens */
+@media(max-width:380px){.brand-sub{display:none}}
+
+.live-pill{
+  display:flex;align-items:center;gap:7px;
+  padding:7px 13px;border-radius:100px;
+  background:rgba(255,255,255,.032);border:1px solid var(--border);
+  backdrop-filter:blur(16px);
+  font-family:var(--fm);font-size:9.5px;
+  color:var(--t2);letter-spacing:.06em;
+  white-space:nowrap;flex-shrink:0;
+}
+/* Shorten pill label on mobile */
+.pill-full{display:inline;}
+.pill-short{display:none;}
+@media(max-width:480px){
+  .pill-full{display:none;}
+  .pill-short{display:inline;}
+  .live-pill{padding:7px 10px;font-size:9px;}
+}
+
+.live-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--accent);
+  box-shadow:0 0 8px var(--accent);
+  transition:background .5s,box-shadow .5s;
+  animation:breathe 2.4s ease-in-out infinite;
+  flex-shrink:0;
+}
+@keyframes breathe{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.78)}}
+
+/* ═══════════════════════════════════════════════════
+   GLASS CARD BASE
+═══════════════════════════════════════════════════ */
+.card{
+  background:var(--surf);
+  backdrop-filter:blur(28px)saturate(160%);
+  -webkit-backdrop-filter:blur(28px)saturate(160%);
+  border:1px solid var(--border);
+  border-radius:20px;padding:20px;
+  position:relative;overflow:hidden;
+  transition:border-color .4s ease,background .4s ease;
+}
+.card::before{
+  content:'';position:absolute;inset:0;border-radius:inherit;
+  background:linear-gradient(148deg,rgba(255,255,255,.052) 0%,transparent 52%);
+  pointer-events:none;
+}
+.card:hover{border-color:var(--border-hi);background:var(--surf-hov);}
+
+/* ═══════════════════════════════════════════════════
+   SCORE HERO CARD  — stacks vertically on mobile
+═══════════════════════════════════════════════════ */
+.score-layout{
+  display:flex;
+  align-items:center;
+  gap:clamp(18px,4vw,44px);
+  flex-wrap:wrap;          /* wraps ring below info on very narrow */
+}
+
+/* Ring */
+.ring-wrap{
+  flex-shrink:0;
+  width:clamp(140px,28vw,174px);
+  height:clamp(140px,28vw,174px);
+  position:relative;display:grid;place-items:center;
+  /* Centre ring horizontally when it wraps */
+  margin:0 auto;
+}
+.ring-wrap svg{
+  position:absolute;inset:0;
+  transform:rotate(-90deg);overflow:visible;
+  width:100%;height:100%;
+}
+.r-track{fill:none;stroke:rgba(255,255,255,.055);stroke-width:5;}
+.r-fill{
+  fill:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round;
+  stroke-dasharray:427.26;stroke-dashoffset:213.63;
+  transition:stroke-dashoffset .9s var(--spring),stroke .55s ease,filter .55s ease;
+  filter:drop-shadow(0 0 7px var(--accent-ring));
+}
+
+.score-center{
+  position:relative;z-index:1;
+  display:flex;flex-direction:column;align-items:center;
+}
+.score-num{
+  font-size:clamp(46px,10vw,64px);
+  font-weight:900;letter-spacing:-3px;line-height:1;
+  color:var(--t1);will-change:transform;
+}
+.score-num.pop-s{animation:pS .52s ease;}
+.score-num.pop-c{animation:pC .52s ease;}
+@keyframes pS{0%{transform:scale(1);color:var(--t1)}30%{transform:scale(1.14);color:var(--red)}100%{transform:scale(1);color:var(--t1)}}
+@keyframes pC{0%{transform:scale(1);color:var(--t1)}30%{transform:scale(1.1);color:var(--accent)}100%{transform:scale(1);color:var(--t1)}}
+.score-lbl{
+  font-family:var(--fm);font-size:9px;
+  letter-spacing:.13em;text-transform:uppercase;
+  color:var(--t3);margin-top:5px;
+}
+
+/* Info */
+.score-info{flex:1;min-width:200px;}
+
+.mood-title{
+  font-size:clamp(22px,5.5vw,36px);
+  font-weight:800;letter-spacing:-.5px;line-height:1.05;
+  color:var(--accent);
+  text-shadow:0 0 28px var(--accent-glow);
+  transition:color .55s ease,text-shadow .55s ease;
+  margin-bottom:8px;
+}
+.mood-desc{
+  font-family:var(--fm);font-size:11px;
+  line-height:1.7;color:var(--t2);
+  margin-bottom:20px;white-space:pre-line;
+}
+@media(max-width:400px){.mood-desc{display:none;}}
+
+/* Segments */
+.segs{display:flex;gap:4px;margin-bottom:7px;}
+.seg{
+  flex:1;height:4px;border-radius:100px;
+  background:rgba(255,255,255,.07);
+  transition:background .5s ease,box-shadow .5s ease;
+}
+.seg.on{background:var(--accent);box-shadow:0 0 7px var(--accent-glow);}
+
+.seg-labels{
+  display:flex;justify-content:space-between;
+  font-family:var(--fm);font-size:7.5px;
+  color:var(--t3);letter-spacing:.04em;margin-bottom:16px;
+}
+@media(max-width:360px){.seg-labels{display:none;}}
+
+/* Progress bar */
+.bar-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:7px;}
+.bar-lbl{font-family:var(--fm);font-size:9px;color:var(--t3);letter-spacing:.1em;text-transform:uppercase;}
+.bar-pct{font-family:var(--fm);font-size:11px;color:var(--accent);transition:color .55s ease;}
+.bar-track{
+  height:7px;background:rgba(255,255,255,.05);
+  border-radius:100px;overflow:hidden;position:relative;
+}
+.bar-fill{
+  height:100%;width:50%;border-radius:100px;
+  background:linear-gradient(90deg,rgba(255,255,255,.06),var(--accent));
+  transition:width .9s var(--spring),background .55s ease;
+  position:relative;
+}
+.bar-fill::after{
+  content:'';position:absolute;right:0;top:50%;
+  transform:translate(50%,-50%);
+  width:11px;height:11px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 9px var(--accent);
+  transition:background .55s,box-shadow .55s;
+}
+
+/* ═══════════════════════════════════════════════════
+   ANALYTICS GRID — 2×2 on mobile, sidebar on desktop
+═══════════════════════════════════════════════════ */
+.analytics-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+
+.metric-card{
+  background:rgba(0,0,0,.18);
+  border:1px solid var(--border);
+  border-radius:16px;padding:14px 15px;
+  transition:border-color .3s;
+}
+.metric-card:hover{border-color:var(--border-hi);}
+
+.metric-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+
+.metric-name{
+  font-family:var(--fm);font-size:8.5px;
+  color:var(--t3);letter-spacing:.1em;text-transform:uppercase;
+}
+.metric-icon{
+  width:20px;height:20px;border-radius:6px;
+  background:var(--accent-dim);display:grid;place-items:center;
+  transition:background .55s;
+}
+.metric-icon svg{
+  width:10px;height:10px;stroke:var(--accent);fill:none;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+  transition:stroke .55s;
+}
+.metric-val{
+  font-size:clamp(18px,4vw,24px);
+  font-weight:700;letter-spacing:-.5px;
+  color:var(--t1);line-height:1;transition:color .3s;
+}
+.metric-val small{
+  font-family:var(--fm);font-size:10px;
+  font-weight:400;color:var(--t3);margin-left:2px;
+}
+.mini-bar{margin-top:8px;height:3px;background:rgba(255,255,255,.05);border-radius:100px;overflow:hidden;}
+.mini-fill{
+  height:100%;border-radius:100px;background:var(--accent);width:0%;
+  transition:width .6s var(--spring),background .55s;
+}
+
+/* ═══════════════════════════════════════════════════
+   INPUT CARD
+═══════════════════════════════════════════════════ */
+.card-hd{
+  font-family:var(--fm);font-size:9px;
+  letter-spacing:.18em;text-transform:uppercase;
+  color:var(--t3);margin-bottom:14px;
+  display:flex;align-items:center;gap:10px;
+}
+.card-hd::after{content:'';flex:1;height:1px;background:var(--border);}
+
+.typing-area{
+  width:100%;
+  min-height:90px;
+  background:rgba(0,0,0,.28);
+  border:1px solid var(--border);
+  border-radius:13px;padding:13px 14px;
+  color:var(--t1);font-family:var(--fm);
+  font-size:12px;line-height:1.75;
+  resize:vertical;outline:none;
+  transition:border-color .3s,box-shadow .3s;
+  caret-color:var(--accent);
+}
+.typing-area::placeholder{color:var(--t3);font-size:11px;}
+.typing-area:focus{
+  border-color:var(--accent-ring);
+  box-shadow:0 0 0 3px var(--accent-dim),inset 0 0 24px rgba(0,0,0,.3);
+}
+
+/* ═══════════════════════════════════════════════════
+   EVENT LOG
+═══════════════════════════════════════════════════ */
+#log{display:flex;flex-direction:column;gap:6px;}
+
+.log-item{
+  display:grid;
+  grid-template-columns:26px 1fr auto auto;
+  align-items:center;gap:9px;
+  padding:9px 12px;border-radius:12px;
+  background:rgba(0,0,0,.2);border:1px solid var(--border);
+  animation:logIn .32s var(--spring);
+}
+@keyframes logIn{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)}}
+.log-badge{
+  width:26px;height:26px;border-radius:7px;
+  display:grid;place-items:center;font-size:11px;
+}
+.log-badge.c{background:rgba(45,212,191,.12);}
+.log-badge.s{background:rgba(244,63,94,.13);}
+.log-txt{
+  font-family:var(--fm);font-size:10px;color:var(--t2);
+  line-height:1.4;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.log-delta{font-family:var(--fm);font-size:11px;font-weight:500;white-space:nowrap;}
+.log-delta.p{color:var(--teal);}
+.log-delta.n{color:var(--red);}
+.log-ts{font-family:var(--fm);font-size:9px;color:var(--t3);white-space:nowrap;}
+
+/* ═══════════════════════════════════════════════════
+   FOOTER
+═══════════════════════════════════════════════════ */
+.footer{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:0 2px;margin-top:auto;
+}
+.footer span{
+  font-family:var(--fm);font-size:9px;
+  color:var(--t3);letter-spacing:.06em;
+}
+
+/* ═══════════════════════════════════════════════════
+   MOOD THEMES
+═══════════════════════════════════════════════════ */
+body.m-over  {--accent:#f43f5e;--accent-glow:rgba(244,63,94,.32);--accent-dim:rgba(244,63,94,.1);--accent-ring:rgba(244,63,94,.5);}
+body.m-frust {--accent:#fb923c;--accent-glow:rgba(251,146,60,.32);--accent-dim:rgba(251,146,60,.1);--accent-ring:rgba(251,146,60,.5);}
+body.m-neut  {--accent:#2dd4bf;--accent-glow:rgba(45,212,191,.32);--accent-dim:rgba(45,212,191,.1);--accent-ring:rgba(45,212,191,.5);}
+body.m-calm  {--accent:#60a5fa;--accent-glow:rgba(96,165,250,.32);--accent-dim:rgba(96,165,250,.1);--accent-ring:rgba(96,165,250,.5);}
+body.m-focus {--accent:#a78bfa;--accent-glow:rgba(167,139,250,.32);--accent-dim:rgba(167,139,250,.1);--accent-ring:rgba(167,139,250,.5);}
+
+/* ═══════════════════════════════════════════════════
+   DESKTOP LAYOUT  (≥900px)  — sidebar grid
+═══════════════════════════════════════════════════ */
+@media(min-width:900px){
+  #app{
+    display:grid;
+    grid-template-rows:auto 1fr auto;
+    gap:18px;
+    padding:24px 28px 20px;
+  }
+
+  /* The main content area becomes a 2-col grid */
+  .main-area{
+    display:grid;
+    grid-template-columns:1fr 300px;
+    grid-template-rows:auto auto 1fr;
+    gap:16px;
+    align-items:start;
+  }
+
+  .score-card  {grid-column:1;grid-row:1;}
+  .analytics-section{grid-column:2;grid-row:1/4;}
+  .input-card  {grid-column:1;grid-row:2;}
+  .log-card    {grid-column:1;grid-row:3;}
+
+  /* On desktop put analytics back in a vertical list inside sidebar */
+  .analytics-grid{grid-template-columns:1fr;}
+
+  /* Slightly larger ring on desktop */
+  .ring-wrap{
+    width:174px;height:174px;
+    margin:0; /* don't auto-centre */
+  }
+
+  .score-layout{flex-wrap:nowrap;}
+
+  /* card padding bump */
+  .card{padding:26px;}
+  .metric-card{padding:16px 18px;}
+}
+
+/* ═══════════════════════════════════════════════════
+   TABLET  (600–899px)  — single col, analytics 2×2
+═══════════════════════════════════════════════════ */
+@media(min-width:600px) and (max-width:899px){
+  .main-area{display:flex;flex-direction:column;gap:14px;}
+  .score-layout{flex-wrap:nowrap;}
+  .ring-wrap{width:158px;height:158px;margin:0;}
+  .analytics-grid{grid-template-columns:1fr 1fr;}
+}
+
+/* ═══════════════════════════════════════════════════
+   MOBILE  (<600px)  — full vertical stack
+═══════════════════════════════════════════════════ */
+@media(max-width:599px){
+  .main-area{display:flex;flex-direction:column;gap:12px;}
+
+  /* Ring + info stack */
+  .score-layout{
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+    gap:16px;
+  }
+  .score-info{min-width:unset;width:100%;}
+  .segs{justify-content:center;}
+  .seg-labels{justify-content:space-between;}
+  .bar-row{text-align:left;}
+
+  /* Mood desc hidden on very small */
+  @media(max-width:360px){.mood-desc{display:none;}}
+
+  /* analytics 2-col grid stays */
+  .analytics-grid{grid-template-columns:1fr 1fr;}
+
+  /* Log items: hide timestamp on tiny screens */
+  @media(max-width:360px){.log-ts{display:none;}}
+}
+
+/* Extra-small (<360px) — squeeze everything */
+@media(max-width:359px){
+  .card{padding:14px;}
+  .metric-card{padding:11px 12px;}
+  .typing-area{min-height:70px;}
+  .mood-title{font-size:20px;}
+}
+</style>
+</head>
+<body class="m-neut">
+
+<!-- BACKGROUND -->
+<div id="scene">
+  <div class="orb orb-a"></div>
+  <div class="orb orb-b"></div>
+  <div class="orb orb-c"></div>
+</div>
+
+<!-- APP -->
+<div id="app">
+
+  <!-- HEADER -->
+  <header class="hdr">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 20 20"><path d="M10 1a9 9 0 100 18A9 9 0 0010 1zm0 2a7 7 0 110 14A7 7 0 0110 3zm0 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zm0 2a2.5 2.5 0 110 5 2.5 2.5 0 010-5z"/></svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">Emotional State Simulator</span>
+        <span class="brand-sub">Behavioral Analytics · Premium</span>
+      </div>
+    </div>
+    <div class="live-pill">
+      <div class="live-dot"></div>
+      <span class="pill-full">Monitoring Behavior…</span>
+      <span class="pill-short">Live</span>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT AREA -->
+  <div class="main-area">
+
+    <!-- SCORE HERO -->
+    <section class="card score-card">
+      <div class="score-layout">
+
+        <!-- Ring -->
+        <div class="ring-wrap">
+          <svg viewBox="0 0 154 154">
+            <circle class="r-track" cx="77" cy="77" r="68"/>
+            <circle class="r-fill"  cx="77" cy="77" r="68" id="r-fill"/>
+          </svg>
+          <div class="score-center">
+            <div class="score-num" id="score-num">50</div>
+            <div class="score-lbl">Mood Score</div>
+          </div>
+        </div>
+
+        <!-- Info -->
+        <div class="score-info">
+          <div class="mood-title" id="mood-title">Neutral</div>
+          <div class="mood-desc"  id="mood-desc">Baseline behavioral state detected.
+Interaction patterns within normal range.</div>
+
+          <div class="segs" id="segs">
+            <div class="seg" data-i="0"></div>
+            <div class="seg" data-i="1"></div>
+            <div class="seg" data-i="2"></div>
+            <div class="seg" data-i="3"></div>
+            <div class="seg" data-i="4"></div>
+          </div>
+          <div class="seg-labels">
+            <span>Overst.</span>
+            <span>Frust.</span>
+            <span>Neutral</span>
+            <span>Calm</span>
+            <span>Focus</span>
+          </div>
+
+          <div class="bar-row">
+            <span class="bar-lbl">Stability Index</span>
+            <span class="bar-pct" id="bar-pct">50%</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" id="bar-fill"></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ANALYTICS — always a 2×2 grid on mobile, vertical list on desktop sidebar -->
+    <section class="analytics-section">
+      <div class="analytics-grid">
+
+        <div class="metric-card">
+          <div class="metric-top">
+            <span class="metric-name">Typing Speed</span>
+            <div class="metric-icon">
+              <svg viewBox="0 0 16 16"><path d="M1 4h14M1 8h10M1 12h6"/></svg>
+            </div>
+          </div>
+          <div class="metric-val" id="m-wpm">0 <small>wpm</small></div>
+          <div class="mini-bar"><div class="mini-fill" id="b-wpm"></div></div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-top">
+            <span class="metric-name">Mouse / Touch</span>
+            <div class="metric-icon">
+              <svg viewBox="0 0 16 16"><path d="M3 13L8 2l5 11M5.5 9.5h5"/></svg>
+            </div>
+          </div>
+          <div class="metric-val" id="m-vel">0 <small>px/s</small></div>
+          <div class="mini-bar"><div class="mini-fill" id="b-vel"></div></div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-top">
+            <span class="metric-name">Tap Frequency</span>
+            <div class="metric-icon">
+              <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/><line x1="8" y1="3" x2="8" y2="5"/><line x1="8" y1="11" x2="8" y2="13"/><line x1="3" y1="8" x2="5" y2="8"/><line x1="11" y1="8" x2="13" y2="8"/></svg>
+            </div>
+          </div>
+          <div class="metric-val" id="m-clk">0 <small>/ 5s</small></div>
+          <div class="mini-bar"><div class="mini-fill" id="b-clk"></div></div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-top">
+            <span class="metric-name">Key Interval</span>
+            <div class="metric-icon">
+              <svg viewBox="0 0 16 16"><line x1="2" y1="8" x2="14" y2="8"/><line x1="8" y1="2" x2="8" y2="14"/></svg>
+            </div>
+          </div>
+          <div class="metric-val" id="m-int">— <small>ms</small></div>
+          <div class="mini-bar"><div class="mini-fill" id="b-int"></div></div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- TYPING INPUT -->
+    <div class="card input-card">
+      <div class="card-hd">Interaction Input</div>
+      <textarea
+        id="ta"
+        class="typing-area"
+        placeholder="Type here — keystroke rhythm, hold duration &amp; speed are analyzed live…"
+        spellcheck="false"
+        rows="4"
+      ></textarea>
+    </div>
+
+    <!-- EVENT LOG -->
+    <div class="card log-card">
+      <div class="card-hd">Event Log</div>
+      <div id="log">
+        <div class="log-item">
+          <div class="log-badge c">🟢</div>
+          <div class="log-txt">System initialized — awaiting input</div>
+          <div class="log-delta p">+0</div>
+          <div class="log-ts">00:00</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main-area -->
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <span>SESS · Engine v2.0</span>
+    <span id="clock">Session 00:00</span>
+  </footer>
+
+</div><!-- /app -->
+
+<script>
+/* ══════════════════════════════════════════════════════════
+   MOOD ENGINE
+══════════════════════════════════════════════════════════ */
+const MOODS = [
+  {lbl:'Overstimulated',cls:'m-over', seg:0,min:0,  max:20, desc:'High cognitive overload detected.\nNeural patterns indicate system stress.'},
+  {lbl:'Frustrated',    cls:'m-frust',seg:1,min:21, max:40, desc:'Elevated tension markers identified.\nInteraction aggression above baseline.'},
+  {lbl:'Neutral',       cls:'m-neut', seg:2,min:41, max:60, desc:'Baseline behavioral state detected.\nInteraction patterns within normal range.'},
+  {lbl:'Calm',          cls:'m-calm', seg:3,min:61, max:80, desc:'Relaxed engagement observed.\nRhythmic, deliberate interaction detected.'},
+  {lbl:'Deep Focus',    cls:'m-focus',seg:4,min:81, max:100,desc:'Optimal cognitive flow state active.\nUniform, measured behavioral signatures.'},
+];
+
+let score   = 50;
+let display = 50;
+let raf     = null;
+let moodCls = 'm-neut';
+const CD    = {};
+const T0    = Date.now();
+
+// Ring: r=68 → C = 2π×68 ≈ 427.26
+const RING_C = 427.26;
+
+const clamp  = (v,a,b) => Math.max(a,Math.min(b,v));
+const hasCd  = (k,ms)  => CD[k] && Date.now()-CD[k] < ms;
+const setCd  = k       => { CD[k] = Date.now(); };
+
+function updateMoodScore(delta, reason) {
+  const next   = clamp(score + delta, 0, 100);
+  const actual = next - score;
+  if (actual === 0) return;
+  score = next;
+  animateTo(score);
+  logEvent(reason, actual);
+  applyMood();
+  flashNum(delta < 0 ? 's' : 'c');
+}
+
+/* ══════════════════════════════════════════════════════════
+   UI UPDATE SYSTEM
+══════════════════════════════════════════════════════════ */
+function animateTo(target) {
+  if (raf) cancelAnimationFrame(raf);
+  const from  = display;
+  const start = performance.now();
+  const dur   = 800;
+  function tick(now) {
+    const t = Math.min((now-start)/dur, 1);
+    const e = t<.5 ? 2*t*t : -1+(4-2*t)*t;
+    display = from + (target-from)*e;
+    renderScore(display);
+    if (t < 1) raf = requestAnimationFrame(tick);
+    else { display = target; renderScore(target); }
+  }
+  raf = requestAnimationFrame(tick);
+}
+
+function renderScore(val) {
+  const v = Math.round(val);
+  document.getElementById('score-num').textContent = v;
+  document.getElementById('bar-pct').textContent   = v + '%';
+  document.getElementById('bar-fill').style.width  = val + '%';
+  const rf = document.getElementById('r-fill');
+  rf.style.strokeDasharray  = RING_C;
+  rf.style.strokeDashoffset = RING_C - RING_C*(val/100);
+}
+
+function applyMood() {
+  const m = MOODS.find(x => score>=x.min && score<=x.max) || MOODS[2];
+  document.getElementById('mood-title').textContent = m.lbl;
+  document.getElementById('mood-desc').textContent  = m.desc;
+  if (m.cls !== moodCls) {
+    document.body.classList.replace(moodCls, m.cls);
+    moodCls = m.cls;
+  }
+  document.querySelectorAll('[data-i]').forEach(el => {
+    el.classList.toggle('on', +el.dataset.i === m.seg);
+  });
+}
+
+function flashNum(type) {
+  const el = document.getElementById('score-num');
+  el.classList.remove('pop-s','pop-c');
+  void el.offsetWidth;
+  el.classList.add(type==='s'?'pop-s':'pop-c');
+}
+
+function logEvent(msg, delta) {
+  const log  = document.getElementById('log');
+  const pos  = delta > 0;
+  const s    = Math.floor((Date.now()-T0)/1000);
+  const mm   = String(Math.floor(s/60)).padStart(2,'0');
+  const ss   = String(s%60).padStart(2,'0');
+  const item = document.createElement('div');
+  item.className = 'log-item';
+  item.innerHTML = `
+    <div class="log-badge ${pos?'c':'s'}">${pos?'🟢':'🔴'}</div>
+    <div class="log-txt">${msg}</div>
+    <div class="log-delta ${pos?'p':'n'}">${pos?'+':''}${delta}</div>
+    <div class="log-ts">${mm}:${ss}</div>
+  `;
+  log.insertBefore(item, log.firstChild);
+  while (log.children.length > 5) log.removeChild(log.lastChild);
+}
+
+function setMetric(vid, html, pct, bid) {
+  document.getElementById(vid).innerHTML = html;
+  document.getElementById(bid).style.width = pct + '%';
+}
+
+setInterval(() => {
+  const s  = Math.floor((Date.now()-T0)/1000);
+  document.getElementById('clock').textContent =
+    `Session ${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+}, 1000);
+
+/* ══════════════════════════════════════════════════════════
+   TYPING ANALYSIS
+══════════════════════════════════════════════════════════ */
+const TY = { down:{}, lastUp:null, intervals:[], burst:0 };
+const ta = document.getElementById('ta');
+
+ta.addEventListener('keydown', e => {
+  resetIdle();
+  TY.down[e.code] = Date.now();
+});
+
+ta.addEventListener('keyup', e => {
+  const now = Date.now();
+  if (TY.down[e.code]) {
+    const hold = now - TY.down[e.code];
+    delete TY.down[e.code];
+    if (hold > 800 && !hasCd('hold', 2000)) {
+      setCd('hold');
+      updateMoodScore(-5, 'Long key hold detected (>800ms)');
+    }
+  }
+  if (TY.lastUp !== null) {
+    const iv = now - TY.lastUp;
+    TY.intervals.push(iv);
+    if (TY.intervals.length > 14) TY.intervals.shift();
+
+    if (iv < 100) {
+      TY.burst++;
+      if (TY.burst >= 4 && !hasCd('burst', 2000)) {
+        setCd('burst'); TY.burst = 0;
+        updateMoodScore(-5, 'Rapid burst typing detected');
+      }
+    } else {
+      TY.burst = Math.max(0, TY.burst - 1);
+    }
+
+    if (TY.intervals.length >= 8) {
+      const sl  = TY.intervals.slice(-8);
+      const avg = sl.reduce((a,b)=>a+b,0)/sl.length;
+      const va  = sl.reduce((a,b)=>a+Math.abs(b-avg),0)/sl.length;
+      if (avg>=200 && avg<=400 && va<55 && !hasCd('rhythm',4000)) {
+        setCd('rhythm');
+        updateMoodScore(+10, 'Rhythmic calm typing detected');
+      }
+    }
+
+    const rec5 = TY.intervals.slice(-5);
+    const avg5 = rec5.reduce((a,b)=>a+b,0)/Math.max(1,rec5.length);
+    const wpm  = Math.round(60000/avg5/5);
+    setMetric('m-wpm',`${clamp(wpm,0,250)} <small>wpm</small>`,clamp(wpm/2.5,0,100),'b-wpm');
+
+    const rec4 = TY.intervals.slice(-4);
+    const avg4 = Math.round(rec4.reduce((a,b)=>a+b,0)/Math.max(1,rec4.length));
+    setMetric('m-int',`${avg4} <small>ms</small>`,clamp(100-avg4/600*100,0,100),'b-int');
+  }
+  TY.lastUp = now;
+});
+
+/* ══════════════════════════════════════════════════════════
+   MOUSE / TOUCH ANALYSIS
+══════════════════════════════════════════════════════════ */
+const MS = { hist:[], vel:0, smooth:0 };
+
+function handlePointerMove(x, y) {
+  resetIdle();
+  const now = Date.now();
+  MS.hist.push({x, y, t:now});
+  if (MS.hist.length > 24) MS.hist.shift();
+
+  if (MS.hist.length >= 3) {
+    const h  = MS.hist;
+    const p0 = h[h.length-3], p1 = h[h.length-2], p2 = h[h.length-1];
+    const dt1=(p1.t-p0.t)||1, dt2=(p2.t-p1.t)||1;
+    const d1=Math.hypot(p1.x-p0.x,p1.y-p0.y);
+    const d2=Math.hypot(p2.x-p1.x,p2.y-p1.y);
+    const v1=d1/dt1*1000, v2=d2/dt2*1000;
+    MS.vel = MS.vel*0.72 + v2*0.28;
+
+    const accel = Math.abs(v2-v1)/(dt2/1000);
+    setMetric('m-vel',`${Math.round(MS.vel)} <small>px/s</small>`,clamp(MS.vel/22,0,100),'b-vel');
+
+    if (accel > 8500 && !hasCd('magg',2500)) {
+      setCd('magg'); MS.smooth = 0;
+      updateMoodScore(-10, 'Aggressive movement spike');
+    } else if (MS.vel > 5 && MS.vel < 210) {
+      MS.smooth += dt2/1000;
+      if (MS.smooth >= 3 && !hasCd('msmooth',4000)) {
+        setCd('msmooth'); MS.smooth = 0;
+        updateMoodScore(+10, 'Smooth sustained movement');
+      }
+    } else {
+      MS.smooth = Math.max(0, MS.smooth - 0.15);
+    }
+  }
+}
+
+// Mouse
+document.addEventListener('mousemove', e => handlePointerMove(e.clientX, e.clientY));
+
+// Touch — track primary touch point
+document.addEventListener('touchmove', e => {
+  const t = e.touches[0];
+  if (t) handlePointerMove(t.clientX, t.clientY);
+}, {passive:true});
+
+/* ══════════════════════════════════════════════════════════
+   CLICK / TAP DETECTION
+══════════════════════════════════════════════════════════ */
+const CL = { times:[] };
+
+function handleTap() {
+  resetIdle();
+  const now = Date.now();
+  CL.times.push(now);
+  CL.times = CL.times.filter(t => now-t <= 5000);
+  const cnt = CL.times.length;
+  setMetric('m-clk',`${cnt} <small>/ 5s</small>`,clamp(cnt/10*100,0,100),'b-clk');
+  if (cnt >= 10 && !hasCd('rclick',3000)) {
+    setCd('rclick');
+    CL.times = [];
+    updateMoodScore(-15, 'Rapid tap frustration (10+ / 5s)');
+    setMetric('m-clk',`0 <small>/ 5s</small>`,0,'b-clk');
+  }
+}
+
+document.addEventListener('click',      handleTap);
+document.addEventListener('touchstart', handleTap, {passive:true});
+
+/* ══════════════════════════════════════════════════════════
+   IDLE SYSTEM
+══════════════════════════════════════════════════════════ */
+let idleTimer = null;
+function resetIdle() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (!hasCd('idle', 60000)) {
+      setCd('idle');
+      updateMoodScore(-5, 'User idle for 60 seconds');
+    }
+    resetIdle();
+  }, 60000);
+}
+resetIdle();
+
+/* ══════════════════════════════════════════════════════════
+   PERIODIC DECAY
+══════════════════════════════════════════════════════════ */
+setInterval(() => {
+  const now = Date.now();
+  CL.times = CL.times.filter(t => now-t <= 5000);
+  const cnt = CL.times.length;
+  document.getElementById('m-clk').innerHTML = `${cnt} <small>/ 5s</small>`;
+  document.getElementById('b-clk').style.width = clamp(cnt/10*100,0,100)+'%';
+}, 500);
+
+setInterval(() => {
+  if (MS.hist.length) {
+    const age = Date.now() - MS.hist[MS.hist.length-1].t;
+    if (age > 400) {
+      MS.vel *= 0.88;
+      document.getElementById('m-vel').innerHTML = `${Math.round(MS.vel)} <small>px/s</small>`;
+      document.getElementById('b-vel').style.width = clamp(MS.vel/22,0,100)+'%';
+    }
+  }
+}, 200);
+
+/* INIT */
+applyMood();
+renderScore(50);
+</script>
+</body>
+</html>
